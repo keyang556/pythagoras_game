@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>畢氏定理挑戰：進階版</title>
+    <style>
+        :root {
+            --primary-color: #5e60ce;
+            --success-color: #2a9d8f;
+            --error-color: #e63946;
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: var(--card-bg);
+            padding: 2.5rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            max-width: 700px;
+            width: 100%;
+            text-align: center;
+        }
+
+        h1 { color: #333; margin-bottom: 5px; }
+        .subtitle { color: #666; margin-bottom: 25px; font-size: 0.95rem; }
+
+        .game-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+            margin-bottom: 30px;
+        }
+
+        /* Checkbox Styling */
+        .choice-label {
+            position: relative;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .choice-label input[type="checkbox"] {
+            position: absolute;
+            opacity: 0;
+            cursor: pointer;
+            height: 0;
+            width: 0;
+        }
+
+        .card-content {
+            background: #edf2f7;
+            border: 2px solid #cbd5e0;
+            border-radius: 8px;
+            padding: 15px 5px;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3em;
+            font-weight: 600;
+            color: #4a5568;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .card-content::before {
+            content: '';
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #a0aec0;
+            border-radius: 3px;
+            background: white;
+            transition: background 0.2s;
+        }
+
+        /* Checked State */
+        .choice-label input:checked ~ .card-content {
+            background: #e0e7ff;
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .choice-label input:checked ~ .card-content::before {
+            background: var(--primary-color);
+            border-color: var(--primary-color);
+        }
+
+        /* Feedback States */
+        .choice-label.correct .card-content {
+            background: var(--success-color) !important;
+            border-color: var(--success-color) !important;
+            color: white !important;
+        }
+        
+        .choice-label.wrong .card-content {
+            background: var(--error-color) !important;
+            border-color: var(--error-color) !important;
+            color: white !important;
+            animation: shake 0.4s;
+        }
+
+        /* Disabled State (when 3 are checked, dim others) */
+        .choice-label.disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        .info-panel {
+            min-height: 80px;
+            margin-top: 20px;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+        }
+
+        .message { font-size: 1.1em; margin-bottom: 10px; font-weight: bold; color: #555; }
+        
+        .formula-box {
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 1.5em;
+            color: var(--success-color);
+            min-height: 1.5em;
+        }
+
+        button.action-btn {
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: 15px;
+            display: none; /* JS controls visibility */
+            transition: background 0.2s;
+        }
+        button.action-btn:hover { background: #4c4eba; }
+        button.action-btn.retry { background: #6c757d; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+
+        @media (max-width: 600px) {
+            .game-grid { grid-template-columns: repeat(3, 1fr); }
+            .container { padding: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>畢氏定理大挑戰</h1>
+        <div class="subtitle">Level <span id="level-num">1</span>：勾選 3 個可以組成直角三角形的數字</div>
+
+        <div class="game-grid" id="grid">
+            <!-- Checkboxes will be generated here -->
+        </div>
+
+        <div class="info-panel">
+            <div id="message" class="message">已選擇: 0/3</div>
+            <div id="formula" class="formula-box"></div>
+            <button id="check-btn" class="action-btn" onclick="checkAnswer()">提交檢查</button>
+            <button id="next-btn" class="action-btn" onclick="nextLevel()">下一關</button>
+        </div>
+    </div>
+
+    <script>
+        // 題庫資料結構 { nums: [數值], display: ["顯示字串"], type: "類型" }
+        // 使用字串陣列來儲存顯示名稱 (例如 "√3")，數值陣列儲存實際計算值
+        const problemTypes = [
+            // 基礎整數
+            { v: [3, 4, 5], d: ["3", "4", "5"], type: "int" },
+            { v: [5, 12, 13], d: ["5", "12", "13"], type: "int" },
+            { v: [8, 15, 17], d: ["8", "15", "17"], type: "int" },
+            { v: [6, 8, 10], d: ["6", "8", "10"], type: "int" }, // 3-4-5 的倍數
+            // 特殊直角三角形 (無理數)
+            { v: [1, Math.sqrt(3), 2], d: ["1", "√3", "2"], type: "root" },
+            { v: [1, 1, Math.sqrt(2)], d: ["1", "1", "√2"], type: "root" },
+            { v: [1, 2, Math.sqrt(5)], d: ["1", "2", "√5"], type: "root" },
+            { v: [Math.sqrt(2), Math.sqrt(2), 2], d: ["√2", "√2", "2"], type: "root" },
+            { v: [3, 3, Math.sqrt(18)], d: ["3", "3", "3√2"], type: "root" }
+        ];
+
+        // 預備干擾項池 (分類以確保干擾項看起來合理)
+        const distractors = {
+            int: [1, 2, 6, 7, 9, 11, 14, 16, 20, 21, 25],
+            root: [
+                {v: Math.sqrt(2), d: "√2"}, 
+                {v: Math.sqrt(3), d: "√3"}, 
+                {v: Math.sqrt(5), d: "√5"}, 
+                {v: Math.sqrt(6), d: "√6"},
+                {v: Math.sqrt(7), d: "√7"},
+                {v: Math.sqrt(8), d: "2√2"},
+                {v: Math.sqrt(10), d: "√10"},
+                {v: 1, d: "1"}, 
+                {v: 2, d: "2"},
+                {v: 3, d: "3"}
+            ]
+        };
+
+        let currentLevel = 1;
+        let lastProblemIndex = -1; // 用於避免重複
+        let currentProblem = null; // 儲存當前題目的正確答案資料
+
+        function initGame() {
+            generateLevel();
+        }
+
+        function generateLevel() {
+            const grid = document.getElementById('grid');
+            const message = document.getElementById('message');
+            const formula = document.getElementById('formula');
+            const checkBtn = document.getElementById('check-btn');
+            const nextBtn = document.getElementById('next-btn');
+
+            // Reset UI
+            grid.innerHTML = '';
+            message.textContent = '已選擇: 0/3';
+            message.style.color = '#555';
+            formula.innerHTML = '';
+            checkBtn.style.display = 'none';
+            nextBtn.style.display = 'none';
+            document.getElementById('level-num').textContent = currentLevel;
+
+            // 1. 選擇題目 (避免連續重複)
+            let problemIndex;
+            let availableProblems = problemTypes;
+            
+            // 如果是第一關，強迫使用 3-4-5
+            if (currentLevel === 1) {
+                problemIndex = 0;
+            } else {
+                // 嘗試隨機直到選到跟上次不一樣的，或者混合不同類型
+                let attempts = 0;
+                do {
+                    problemIndex = Math.floor(Math.random() * problemTypes.length);
+                    attempts++;
+                } while (problemIndex === lastProblemIndex && attempts < 10);
+            }
+            
+            lastProblemIndex = problemIndex;
+            const target = problemTypes[problemIndex];
+            currentProblem = target; // 儲存正確答案以便除錯或驗證
+
+            // 2. 建立選項陣列 (正確答案 + 干擾項)
+            let options = [];
+            
+            // 加入正確答案
+            for(let i=0; i<3; i++) {
+                options.push({ val: target.v[i], display: target.d[i], isTarget: true });
+            }
+
+            // 加入干擾項 (補滿 10 個)
+            // 根據題目類型選擇干擾項類型，讓題目看起來更有迷惑性
+            const pool = target.type === 'root' ? distractors.root : distractors.int.map(n => ({v: n, d: n.toString()}));
+            
+            while (options.length < 10) {
+                const randItem = pool[Math.floor(Math.random() * pool.length)];
+                
+                // 檢查是否重複 (避免同樣的數值出現太多次，特別是 1, 1 這種)
+                // 我們允許像 1, 1, √2 這樣的重複，但干擾項盡量不要跟現有的完全一樣
+                // 這裡簡單檢查 display string 是否已經存在超過 2 次 (允許一定程度的重複)
+                const count = options.filter(o => o.display === randItem.d).length;
+                if (count < 2) {
+                    options.push({ val: randItem.v, display: randItem.d, isTarget: false });
+                }
+            }
+
+            // 3. 洗牌
+            options.sort(() => Math.random() - 0.5);
+
+            // 4. 渲染 Checkbox
+            options.forEach((opt, idx) => {
+                const label = document.createElement('label');
+                label.className = 'choice-label';
+                
+                const input = document.createElement('input');
+                input.type = 'checkbox';
+                input.value = JSON.stringify({ v: opt.val, d: opt.display }); // 把數值和顯示文字存進 value
+                input.dataset.idx = idx;
+                input.onchange = handleSelectionChange;
+
+                const content = document.createElement('div');
+                content.className = 'card-content';
+                content.textContent = opt.display;
+
+                label.appendChild(input);
+                label.appendChild(content);
+                grid.appendChild(label);
+            });
+        }
+
+        function handleSelectionChange() {
+            const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+            const checked = document.querySelectorAll('input[type="checkbox"]:checked');
+            const checkBtn = document.getElementById('check-btn');
+            const message = document.getElementById('message');
+
+            message.textContent = `已選擇: ${checked.length}/3`;
+
+            // 控制最多選 3 個
+            if (checked.length >= 3) {
+                checkboxes.forEach(box => {
+                    if (!box.checked) {
+                        box.parentElement.classList.add('disabled');
+                        box.disabled = true;
+                    }
+                });
+                // 顯示提交按鈕
+                checkBtn.style.display = 'inline-block';
+                checkBtn.textContent = "提交檢查";
+                checkBtn.className = "action-btn"; // reset class
+                checkBtn.onclick = checkAnswer;
+            } else {
+                // 未滿 3 個，解除鎖定
+                checkboxes.forEach(box => {
+                    box.parentElement.classList.remove('disabled');
+                    box.disabled = false;
+                });
+                checkBtn.style.display = 'none';
+                
+                // 清除錯誤樣式 (如果有的話)
+                document.querySelectorAll('.choice-label').forEach(el => el.classList.remove('wrong'));
+            }
+        }
+
+        function checkAnswer() {
+            const checkedInputs = Array.from(document.querySelectorAll('input[type="checkbox"]:checked'));
+            if (checkedInputs.length !== 3) return;
+
+            // 解析選中的數值
+            const selectedData = checkedInputs.map(input => JSON.parse(input.value));
+            
+            // 排序 (從小到大) 用於計算 a^2 + b^2 = c^2
+            selectedData.sort((a, b) => a.v - b.v);
+            
+            const a = selectedData[0];
+            const b = selectedData[1];
+            const c = selectedData[2];
+
+            // 驗證畢氏定理 (使用 Epsilon 處理浮點數誤差)
+            const a2 = a.v * a.v;
+            const b2 = b.v * b.v;
+            const c2 = c.v * c.v;
+            
+            // 允許極小的誤差 (0.0001) 來處理 Math.sqrt 的精度問題
+            const isCorrect = Math.abs((a2 + b2) - c2) < 0.0001;
+
+            const message = document.getElementById('message');
+            const formula = document.getElementById('formula');
+            const checkBtn = document.getElementById('check-btn');
+            const nextBtn = document.getElementById('next-btn');
+
+            if (isCorrect) {
+                // 成功
+                checkedInputs.forEach(input => {
+                    input.parentElement.classList.add('correct');
+                });
+                message.textContent = "答對了！";
+                message.style.color = "var(--success-color)";
+                
+                // 顯示漂亮的算式
+                // 如果是根號，加括號顯示平方
+                const formatNum = (d) => d.includes('√') ? `(${d})` : d;
+                formula.innerHTML = `${formatNum(a.d)}² + ${formatNum(b.d)}² = ${formatNum(c.d)}²`;
+                
+                checkBtn.style.display = 'none';
+                nextBtn.style.display = 'inline-block';
+            } else {
+                // 失敗
+                checkedInputs.forEach(input => {
+                    input.parentElement.classList.add('wrong');
+                });
+                message.textContent = "組合錯誤，請重試！";
+                message.style.color = "var(--error-color)";
+                
+                checkBtn.textContent = "重置選擇";
+                checkBtn.className = "action-btn retry";
+                checkBtn.onclick = resetSelection;
+            }
+        }
+
+        function resetSelection() {
+            const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+            checkboxes.forEach(box => {
+                box.checked = false;
+                box.disabled = false;
+                box.parentElement.classList.remove('disabled', 'wrong');
+            });
+            handleSelectionChange();
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            generateLevel();
+        }
+
+        // Start
+        initGame();
+
+    </script>
+</body>
+</html>
